@@ -17,6 +17,10 @@ deterministas y reproducibles.
 | 04 | Marco | `examples/04_marco.png` | Texto centrado y esquinas de encuadre |
 | 05 | Tipográfica | `examples/05_tipografica.png` | Palabra gigante recortada como marca de agua |
 | 06 | Señal | `examples/06_senal.png` | Onda fina en la base |
+| 07 | Hex | `examples/07_hex.png` | Identidad codificada en UTF-8, sin nombre visible |
+
+La plantilla **Hex** imita un dump real de `od -A x -t x1 identidad.utf8`:
+los offsets y los bytes son exactamente la codificación UTF-8 de `--secret`.
 
 ## Requisitos
 
@@ -48,6 +52,9 @@ python banner_kit.py \
   --role "Tu rol · Tu especialidad" \
   --tagline "EXPLORAR · CONSTRUIR · COMPARTIR" \
   --handle "github.com/tu-usuario"
+
+# Plantilla Hex: sin nombre; codifica lo que pongas en --secret
+python banner_kit.py --template hex --secret "Tu Nombre Completo"
 ```
 
 Opciones: `--out` cambia el directorio de salida y `--no-sheet` evita la hoja
@@ -60,6 +67,8 @@ de contacto.
 - `NAME_PX`, `ROLE_PX`, `MICRO_PX`: tamaños de nombre, rol y tagline.
 - `PALETTE`: acento de cada plantilla.
 - `DEFAULT`: contenido de ejemplo; también se puede cambiar por CLI.
+- `--secret`: texto que se codifica en la plantilla **Hex**. No se muestra como
+  texto; solo como bytes UTF-8. La plantilla Hex ignora nombre, rol y tagline.
 - El monograma usa las iniciales del nombre y la tipográfica usa los primeros
   cuatro caracteres de la primera palabra.
 - Render a 3× y reducción LANCZOS para bordes limpios.
@@ -84,7 +93,7 @@ El script busca, en este orden:
 
 ```
 linkedin-banner-kit/
-├── banner_kit.py        # motor + 6 plantillas
+├── banner_kit.py        # motor + 7 plantillas
 ├── examples/            # generado (no versionado)
 ├── contact-sheet.png    # generado (no versionado)
 ├── requirements.txt

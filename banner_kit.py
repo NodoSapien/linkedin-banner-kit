@@ -34,6 +34,7 @@ CW, CH = W * S, H * S
 BG = (8, 9, 12)
 INK = (242, 245, 249)
 MUTED = (152, 162, 179)
+DIM = (110, 118, 132)
 
 TEXT_CX = 600            # centro del bloque de texto (antes 340 a la izquierda)
 NAME_PX = 74
@@ -283,6 +284,56 @@ def t_senal(base, c, accent):
     return text_block(base, c, accent, cx=TEXT_CX, rule=False)
 
 
+def t_hex(base, c, accent):
+    """Dump hexadecimal de `c.secret` en UTF-8. Sin nombre visible."""
+    g = layer()
+    d = ImageDraw.Draw(g)
+    step = 44 * S
+    for x in range(0, CW, step):
+        d.line([(x, 0), (x, CH)], fill=(255, 255, 255, 4), width=1)
+    for y in range(0, CH, step):
+        d.line([(0, y), (CW, y)], fill=(255, 255, 255, 4), width=1)
+    base = over(base, g)
+
+    d = ImageDraw.Draw(base)
+    f_cmd = fnt("mono", 19)
+    f_hex = fnt("mono", 18)
+    f_cap = fnt("mono", 12)
+
+    data = c.secret.encode("utf-8")
+    rows = [data[i:i + 16] for i in range(0, len(data), 16)]
+    prompt = "nodo:~$"
+    cmd = "od -A x -t x1 identidad.utf8"
+    cap = f"UTF-8 · {len(data)} BYTES"
+
+    widths = [d.textlength(f"{prompt} {cmd}", font=f_cmd)]
+    for i, row in enumerate(rows):
+        line = f"{i * 16:06x}  " + " ".join(f"{b:02x}" for b in row)
+        widths.append(d.textlength(line, font=f_hex))
+    widths.append(d.textlength(cap, font=f_cap))
+    x0 = (CW - max(widths)) / 2
+
+    y_cmd = 132
+    d.text((x0, y_cmd * S), prompt, font=f_cmd, fill=accent, anchor="ls")
+    x_cmd = x0 + d.textlength(prompt + " ", font=f_cmd)
+    d.text((x_cmd, y_cmd * S), cmd, font=f_cmd, fill=INK, anchor="ls")
+    cur_x = x_cmd + d.textlength(cmd, font=f_cmd) + 10 * S
+    d.rectangle([cur_x, (y_cmd - 15) * S, cur_x + 10 * S, (y_cmd + 3) * S], fill=accent)
+
+    y_hex0 = 188
+    for i, row in enumerate(rows):
+        y = y_hex0 + i * 32
+        off = f"{i * 16:06x}"
+        d.text((x0, y * S), off, font=f_hex, fill=DIM, anchor="ls")
+        xb = x0 + d.textlength(off + "  ", font=f_hex)
+        d.text((xb, y * S), " ".join(f"{b:02x}" for b in row), font=f_hex,
+               fill=(214, 222, 233), anchor="ls")
+
+    y_cap = y_hex0 + len(rows) * 32 + 18
+    draw_tracked(d, (x0, y_cap * S), cap, f_cap, DIM, tracking=2.2)
+    return base
+
+
 TEMPLATES = {
     "monograma": {"title": "Monograma", "accent": PALETTE["blue"],
                   "glow": (1280, 198), "glow_alpha": 0.50, "fn": t_monograma},
@@ -296,8 +347,10 @@ TEMPLATES = {
                     "glow": (1350, 240), "glow_alpha": 0.38, "fn": t_tipografica},
     "senal": {"title": "Señal", "accent": PALETTE["green"],
               "glow": (1200, 300), "glow_alpha": 0.34, "fn": t_senal},
+    "hex": {"title": "Hex", "accent": PALETTE["green"],
+            "glow": (1000, 198), "glow_alpha": 0.18, "fn": t_hex},
 }
-ORDER = ["monograma", "blueprint", "orbita", "marco", "tipografica", "senal"]
+ORDER = ["monograma", "blueprint", "orbita", "marco", "tipografica", "senal", "hex"]
 
 
 # ----------------------------- SALIDA ---------------------------------
@@ -307,6 +360,7 @@ class Content:
     role: str
     tagline: str
     handle: str = ""
+    secret: str = "NodoSapien · IA"
 
 
 DEFAULT = Content(
@@ -314,6 +368,7 @@ DEFAULT = Content(
     role="Inteligencia artificial aplicada",
     tagline="EXPLORAR · CONSTRUIR · COMPARTIR",
     handle="github.com/NodoSapien",
+    secret="NodoSapien · IA",
 )
 
 
@@ -330,7 +385,8 @@ def render(slug, content, out_dir):
 
 
 def contact_sheet(paths, out_path):
-    cols, rows = 2, 3
+    cols = 2
+    rows = math.ceil((len(paths) + 1) / cols)  # +1 tarjeta de marca
     cw, ch = 792, 198
     label_h, gap, margin = 30, 18, 24
     sw = margin * 2 + cw * cols + gap * (cols - 1)
@@ -339,18 +395,31 @@ def contact_sheet(paths, out_path):
     d = ImageDraw.Draw(sheet)
     f = _font_px("mono", 13)
 
-    for i, (slug, path) in enumerate(zip(ORDER, paths)):
-        t = TEMPLATES[slug]
+    for i in range(cols * rows):
         r, col = divmod(i, cols)
         x = margin + col * (cw + gap)
         y = margin + r * (ch + label_h + gap)
-        thumb = Image.open(path).resize((cw, ch), Image.LANCZOS)
-        sheet.paste(thumb, (x, y + label_h))
-        d.rectangle([x, y + label_h, x + cw - 1, y + label_h + ch - 1],
-                    outline=(30, 34, 42))
-        d.ellipse([x, y + 7, x + 8, y + 15], fill=t["accent"])
-        d.text((x + 16, y + 3), f"{i + 1:02d}  {t['title'].upper()}",
-               font=f, fill=(190, 196, 208))
+
+        if i < len(paths):
+            slug = ORDER[i]
+            t = TEMPLATES[slug]
+            thumb = Image.open(paths[i]).resize((cw, ch), Image.LANCZOS)
+            sheet.paste(thumb, (x, y + label_h))
+            d.rectangle([x, y + label_h, x + cw - 1, y + label_h + ch - 1],
+                        outline=(30, 34, 42))
+            d.ellipse([x, y + 7, x + 8, y + 15], fill=t["accent"])
+            d.text((x + 16, y + 3), f"{i + 1:02d}  {t['title'].upper()}",
+                   font=f, fill=(190, 196, 208))
+        else:
+            d.rectangle([x, y + label_h, x + cw - 1, y + label_h + ch - 1],
+                        fill=(12, 14, 19), outline=(30, 34, 42))
+            d.line([(x + cw / 2 - 20, y + label_h + ch / 2 - 42),
+                    (x + cw / 2 + 20, y + label_h + ch / 2 - 42)],
+                   fill=(76, 141, 255), width=2)
+            d.text((x + cw / 2, y + label_h + ch / 2 - 8), "NodoSapien",
+                   font=_font_px("semi", 26), fill=(210, 216, 226), anchor="mm")
+            d.text((x + cw / 2, y + label_h + ch / 2 + 28), "BANNER KIT",
+                   font=_font_px("mono", 12), fill=(120, 128, 142), anchor="mm")
 
     sheet.save(out_path, "PNG", optimize=True)
     print(f"OK {out_path}")
@@ -363,12 +432,14 @@ def main():
     p.add_argument("--role", default=DEFAULT.role)
     p.add_argument("--tagline", default=DEFAULT.tagline)
     p.add_argument("--handle", default=DEFAULT.handle)
+    p.add_argument("--secret", default=DEFAULT.secret,
+                   help="Texto que se codifica en la plantilla hex")
     p.add_argument("--out", default=os.path.join(HERE, "examples"))
     p.add_argument("--no-sheet", action="store_true")
     args = p.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    content = Content(args.name, args.role, args.tagline, args.handle)
+    content = Content(args.name, args.role, args.tagline, args.handle, args.secret)
 
     if args.template:
         render(args.template, content, args.out)
